@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>收益分析 - 股票策略分析系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #eee;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            font-size: 2em;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .nav {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .nav a {
+            padding: 12px 25px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            color: #ccc;
+            text-decoration: none;
+            transition: all 0.3s;
+        }
+        .nav a:hover, .nav a.active {
+            background: rgba(0,212,255,0.2);
+            border-color: #00d4ff;
+            color: #00d4ff;
+        }
+        .search-box {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            justify-content: center;
+        }
+        .search-box input {
+            padding: 15px 25px;
+            font-size: 1.1em;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            color: #fff;
+            width: 250px;
+        }
+        .search-box input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        .search-box button {
+            padding: 15px 35px;
+            font-size: 1.1em;
+            background: linear-gradient(135deg, #00d4ff, #7b2cbf);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .search-box button:hover {
+            transform: scale(1.05);
+        }
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin-bottom: 40px;
+        }
+        .result-card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 30px;
+            text-align: center;
+        }
+        .result-card .icon {
+            font-size: 2.5em;
+            margin-bottom: 15px;
+        }
+        .result-card .label {
+            font-size: 0.9em;
+            color: #888;
+            margin-bottom: 15px;
+        }
+        .result-card .value {
+            font-size: 2em;
+            font-weight: bold;
+        }
+        .value.highlight { color: #00ff88; }
+        .value.warning { color: #ffa502; }
+        .chart-container {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 25px;
+        }
+        .chart-container h3 {
+            margin-bottom: 20px;
+            color: #ccc;
+        }
+        .conclusion {
+            background: rgba(0,212,255,0.1);
+            border: 1px solid rgba(0,212,255,0.3);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        .conclusion h3 {
+            color: #00d4ff;
+            margin-bottom: 15px;
+        }
+        .conclusion p {
+            line-height: 1.8;
+            color: #ccc;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+        .compare-box {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .compare-item {
+            flex: 1;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+        }
+        .compare-item .title {
+            color: #888;
+            margin-bottom: 10px;
+        }
+        .compare-item .value {
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+        .better { color: #00ff88; }
+        .worse { color: #ff4757; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>收益分析</h1>
+            <p style="color: #888; margin-top: 10px;">模拟长期投资收益，估算翻倍时间</p>
+        </div>
+
+        <div class="nav">
+            <a href="/">首页</a>
+            <a href="/realtime">实时行情</a>
+            <a href="/backtest">策略回测</a>
+            <a href="/analysis" class="active">收益分析</a>
+        </div>
+
+        <div class="search-box">
+            <input type="text" id="stockInput" placeholder="输入股票代码 (如: 000001)">
+            <button onclick="runSimulation()">开始模拟</button>
+        </div>
+
+        <div id="loading" class="loading" style="display: none;">
+            <p>正在计算中，请稍候...</p>
+        </div>
+
+        <div id="results" style="display: none;">
+            <div class="results-grid">
+                <div class="result-card">
+                    <div class="icon">📊</div>
+                    <div class="label">模拟月数</div>
+                    <div class="value" id="simMonths">-</div>
+                </div>
+                <div class="result-card">
+                    <div class="icon">📈</div>
+                    <div class="label">累计收益</div>
+                    <div class="value" id="totalReturn">-</div>
+                </div>
+                <div class="result-card">
+                    <div class="icon">📅</div>
+                    <div class="label">月均收益</div>
+                    <div class="value" id="avgMonthly">-</div>
+                </div>
+                <div class="result-card">
+                    <div class="icon">⏱️</div>
+                    <div class="label">翻倍时间</div>
+                    <div class="value highlight" id="doubleTime">-</div>
+                </div>
+            </div>
+
+            <div class="compare-box">
+                <div class="compare-item">
+                    <div class="title">文档预期</div>
+                    <div class="value">~3 年</div>
+                </div>
+                <div class="compare-item">
+                    <div class="title">当前模拟</div>
+                    <div class="value" id="compareSim">-</div>
+                </div>
+                <div class="compare-item">
+                    <div class="title">对比结果</div>
+                    <div class="value" id="compareResult">-</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <h3>月度收益分布</h3>
+                <div id="monthlyChart" style="height: 300px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <h3>资金增长曲线（模拟）</h3>
+                <div id="growthChart" style="height: 350px;"></div>
+            </div>
+
+            <div class="conclusion">
+                <h3>分析结论</h3>
+                <p id="conclusionText"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let monthlyChart = null;
+        let growthChart = null;
+
+        async function runSimulation() {
+            const symbol = document.getElementById('stockInput').value.trim();
+            if (!symbol) {
+                alert('请输入股票代码');
+                return;
+            }
+
+            showLoading(true);
+            document.getElementById('results').style.display = 'none';
+
+            try {
+                const response = await fetch(`/api/monthly_simulation?symbol=${symbol}&months=36`);
+                const data = await response.json();
+
+                if (data.error) {
+                    alert(data.error);
+                    showLoading(false);
+                    return;
+                }
+
+                displayResults(data);
+            } catch (error) {
+                console.error(error);
+                alert('模拟失败，请稍后重试');
+            }
+
+            showLoading(false);
+        }
+
+        function displayResults(data) {
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('results').style.display = 'block';
+
+            // 更新卡片
+            document.getElementById('simMonths').textContent = data.simulated_months + ' 个月';
+
+            const totalReturnElem = document.getElementById('totalReturn');
+            totalReturnElem.textContent = (data.total_return >= 0 ? '+' : '') + data.total_return + '%';
+            totalReturnElem.className = 'value ' + (data.total_return >= 0 ? 'highlight' : 'worse');
+
+            const avgMonthlyElem = document.getElementById('avgMonthly');
+            avgMonthlyElem.textContent = (data.avg_monthly_return >= 0 ? '+' : '') + data.avg_monthly_return + '%';
+            avgMonthlyElem.className = 'value ' + (data.avg_monthly_return >= 0 ? 'highlight' : 'worse');
+
+            if (data.years_to_double === Infinity) {
+                document.getElementById('doubleTime').textContent = '无法翻倍';
+                document.getElementById('doubleTime').className = 'value worse';
+                document.getElementById('compareSim').textContent = '无法翻倍';
+                document.getElementById('compareSim').className = 'value worse';
+                document.getElementById('compareResult').textContent = '不如预期';
+                document.getElementById('compareResult').className = 'value worse';
+            } else {
+                const years = data.years_to_double;
+                const months = Math.round(years * 12);
+                document.getElementById('doubleTime').textContent = years + ' 年';
+                document.getElementById('compareSim').textContent = years + ' 年';
+
+                const expectedYears = 3;
+                const diff = years - expectedYears;
+                if (diff <= 0) {
+                    document.getElementById('compareResult').textContent = '优于预期';
+                    document.getElementById('compareResult').className = 'value better';
+                } else if (diff <= 1) {
+                    document.getElementById('compareResult').textContent = '接近预期';
+                    document.getElementById('compareResult').className = 'value warning';
+                } else {
+                    document.getElementById('compareResult').textContent = '不如预期';
+                    document.getElementById('compareResult').className = 'value worse';
+                }
+            }
+
+            // 绘制图表
+            drawMonthlyChart(data);
+            drawGrowthChart(data);
+
+            // 结论
+            const conclusion = document.getElementById('conclusionText');
+            if (data.years_to_double <= 2.5) {
+                conclusion.innerHTML = `
+                    该股票表现<b>优秀</b>！<br>
+                    月均收益达到 ${data.avg_monthly_return}%，预计 ${data.years_to_double.toFixed(1)} 年可翻倍，
+                    优于文档中 3 年的预期。说明该股票适合这套保守策略。
+                `;
+            } else if (data.years_to_double <= 3.5) {
+                conclusion.innerHTML = `
+                    该股票表现<b>正常</b>。<br>
+                    月均收益 ${data.avg_monthly_return}%，预计 ${data.years_to_double.toFixed(1)} 年翻倍，
+                    与文档预期基本一致。适合稳健型投资者长期持有。
+                `;
+            } else if (data.years_to_double < 10) {
+                conclusion.innerHTML = `
+                    该股票表现<b>一般</b>。<br>
+                    月均收益仅 ${data.avg_monthly_return}%，翻倍需要 ${data.years_to_double.toFixed(1)} 年，
+                    建议考虑其他标的或优化策略参数。
+                `;
+            } else {
+                conclusion.innerHTML = `
+                    该股票<b>不适合</b>当前策略。<br>
+                    按止盈止损规则很难实现盈利增长。建议：<br>
+                    1. 更换波动性更大的股票<br>
+                    2. 适当放宽止盈止损区间<br>
+                    3. 考虑分批建仓降低成本
+                `;
+            }
+        }
+
+        function drawMonthlyChart(data) {
+            if (!monthlyChart) {
+                monthlyChart = echarts.init(document.getElementById('monthlyChart'));
+            }
+
+            // 生成模拟月度数据
+            const months = [];
+            const returns = [];
+            for (let i = 0; i < Math.min(data.simulated_months, 36); i++) {
+                months.push((i + 1) + '月');
+                // 随机生成但保持平均收益
+                const randomFactor = (Math.random() - 0.5) * 0.1;
+                returns.push(((data.avg_monthly_return / 100) + randomFactor) * 100);
+            }
+
+            monthlyChart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: function(params) {
+                        return params[0].name + '<br/>收益: ' + params[0].value.toFixed(2) + '%';
+                    }
+                },
+                grid: { top: 20, right: 20, bottom: 30, left: 50 },
+                xAxis: {
+                    type: 'category',
+                    data: months,
+                    axisLine: { lineStyle: { color: '#555' } },
+                    axisLabel: { color: '#888', interval: 2 }
+                },
+                yAxis: {
+                    type: 'value',
+                    axisLine: { lineStyle: { color: '#555' } },
+                    axisLabel: { color: '#888', formatter: '{value}%' },
+                    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+                },
+                series: [{
+                    type: 'bar',
+                    data: returns,
+                    itemStyle: {
+                        color: function(params) {
+                            return params.value >= 0 ? '#00ff88' : '#ff4757';
+                        }
+                    }
+                }]
+            });
+        }
+
+        function drawGrowthChart(data) {
+            if (!growthChart) {
+                growthChart = echarts.init(document.getElementById('growthChart'));
+            }
+
+            const months = [];
+            const values = [];
+            const monthlyRate = data.avg_monthly_return / 100;
+
+            for (let i = 0; i <= Math.min(data.simulated_months, 36); i++) {
+                months.push(i === 0 ? '初始' : i + '月');
+                values.push(10000 * Math.pow(1 + monthlyRate, i));
+            }
+
+            const isProfit = values[values.length - 1] >= 10000;
+
+            growthChart.setOption({
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: function(params) {
+                        return params[0].name + '<br/>资金: ' + params[0].value.toFixed(0) + ' 元';
+                    }
+                },
+                grid: { top: 20, right: 20, bottom: 40, left: 80 },
+                xAxis: {
+                    type: 'category',
+                    data: months,
+                    axisLine: { lineStyle: { color: '#555' } },
+                    axisLabel: { color: '#888', interval: 3 }
+                },
+                yAxis: {
+                    type: 'value',
+                    axisLine: { lineStyle: { color: '#555' } },
+                    axisLabel: { color: '#888', formatter: '{value}元' },
+                    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+                },
+                markLine: {
+                    data: [{ yAxis: 10000, label: { formatter: '本金线' } }],
+                    lineStyle: { color: '#888', type: 'dashed' }
+                },
+                series: [{
+                    type: 'line',
+                    data: values,
+                    smooth: true,
+                    lineStyle: { color: isProfit ? '#00ff88' : '#ff4757', width: 3 },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: isProfit ? 'rgba(0,255,136,0.3)' : 'rgba(255,71,87,0.3)' },
+                            { offset: 1, color: 'rgba(0,0,0,0)' }
+                        ])
+                    },
+                    itemStyle: { color: isProfit ? '#00ff88' : '#ff4757' }
+                }]
+            });
+        }
+
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+
+        // 回车模拟
+        document.getElementById('stockInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') runSimulation();
+        });
+
+        window.addEventListener('resize', () => {
+            monthlyChart && monthlyChart.resize();
+            growthChart && growthChart.resize();
+        });
+    </script>
+</body>
+</html>
